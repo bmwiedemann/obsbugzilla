@@ -104,7 +104,7 @@ sub bugjson($)
 sub filtersr($@)
 { my($bugjson, @sr)=@_;
 	my @sr2=();
-	return @sr2 if($bugjson=~m/\Afailed /);
+	return @sr2 if($bugjson=~m/\A"failed /); # bugjson() JSON-encodes the "failed ..." string from getbug()
 	# drop linked SRs:
 	foreach my $sr (@sr) {
 	        my $url = geturl($sr);
