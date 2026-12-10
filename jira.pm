@@ -21,7 +21,7 @@ my $ua = LWP::UserAgent->new;
 sub jirarequest($$)
 { my ($method, $path) = @_;
     my $req = HTTP::Request->new($method => "$jiraapi/$path");
-    $req->header("Authorization", "Bearer $jiratoken");
+    $req->header("Authorization" => "Bearer $jiratoken");
     return $req;
 }
 
