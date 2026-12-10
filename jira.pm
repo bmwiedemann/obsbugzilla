@@ -1,6 +1,5 @@
 package jira;
 use strict;
-use Net::Netrc;
 use LWP::UserAgent;
 use JSON::XS;
 use lib ".";
@@ -8,25 +7,37 @@ use config;
 use obssupport;
 
 my $debug=0;
-my $jiracreds = Net::Netrc->lookup('jira.suse.com');
-die "need jira creds in ~/.netrc" unless $jiracreds;
+# jira.suse.com needs a Personal Access Token (PAT) sent as Bearer token
+my $jiratokenfile = "$ENV{HOME}/.jiratoken";
+open(my $tokenfh, "<", $jiratokenfile) or die "need jira PAT in $jiratokenfile: $!";
+my $jiratoken = <$tokenfh> // "";
+close($tokenfh);
+$jiratoken =~ s/^\s+|\s+$//g;
+die "need jira PAT in $jiratokenfile" unless $jiratoken;
+my $jiraapi = "https://jira.suse.com/rest/api/2";
 my $ua = LWP::UserAgent->new;
+
+# build an authenticated request for the Jira REST API
+sub jirarequest($$)
+{ my ($method, $path) = @_;
+    my $req = HTTP::Request->new($method => "$jiraapi/$path");
+    $req->header("Authorization", "Bearer $jiratoken");
+    return $req;
+}
 
 sub getbug($)
 { my $issueid=shift;
-    my $req = HTTP::Request->new(GET => "https://jira.suse.com/rest/api/2/issue/$issueid/comment");
-    $req->authorization_basic($jiracreds->login(), $jiracreds->password());
+    my $req = jirarequest(GET => "issue/$issueid/comment");
     my $data = $ua->request($req)->as_string;
     # equivalent to
-    #my $data = `curl -s -n "https://jira.suse.com/rest/api/2/issue/$issueid/comment"`;
+    # printf 'Authorization: Bearer %s\n' "$(cat ~/.jiratoken)" | curl -s -H @- "https://jira.suse.com/rest/api/2/issue/$issueid/comment"
     return $data;
 }
 
 sub getissue($$)
 { my $issueid=shift;
   my $srinfo=shift;
-    my $req = HTTP::Request->new(GET => "https://jira.suse.com/rest/api/2/issue/$issueid");
-    $req->authorization_basic($jiracreds->login(), $jiracreds->password());
+    my $req = jirarequest(GET => "issue/$issueid");
     my $response = $ua->request($req);
     die "jira $issueid error" unless ($response->is_success);
     my $data=decode_json($response->decoded_content);
@@ -40,8 +51,7 @@ sub getissue($$)
 
 sub addcomment($$)
 { my ($issueid, $comment) = @_;
-    my $req = HTTP::Request->new(POST => "https://jira.suse.com/rest/api/2/issue/$issueid/comment");
-    $req->authorization_basic($jiracreds->login(), $jiracreds->password());
+    my $req = jirarequest(POST => "issue/$issueid/comment");
     $req->header("Content-Type", "application/json");
     $req->content(encode_json({body=>$comment}));
     my $data = $ua->request($req);
